@@ -8,8 +8,8 @@ import { Textarea } from '@/components/ui/textarea';
 
 interface MemoryFeedProps {
   memories: Memory[];
-  onAddMemory: (content: string) => void;
-  onDeleteMemory: (memoryId: string) => void;
+  onAddMemory: (content: string) => void | Promise<unknown>;
+  onDeleteMemory?: (memoryId: string) => void;
 }
 
 export function MemoryFeed({ memories, onAddMemory, onDeleteMemory }: MemoryFeedProps) {
@@ -18,12 +18,13 @@ export function MemoryFeed({ memories, onAddMemory, onDeleteMemory }: MemoryFeed
 
   const handleAddMemory = async () => {
     if (!newMemory.trim()) return;
-    
     setIsAdding(true);
-    await new Promise(resolve => setTimeout(resolve, 300));
-    onAddMemory(newMemory.trim());
-    setNewMemory('');
-    setIsAdding(false);
+    try {
+      await Promise.resolve(onAddMemory(newMemory.trim()));
+      setNewMemory('');
+    } finally {
+      setIsAdding(false);
+    }
   };
 
   return (
@@ -53,7 +54,7 @@ export function MemoryFeed({ memories, onAddMemory, onDeleteMemory }: MemoryFeed
             <MemoryCard
               key={memory.id}
               memory={memory}
-              onDelete={() => onDeleteMemory(memory.id)}
+              onDelete={onDeleteMemory ? () => onDeleteMemory(memory.id) : undefined}
             />
           ))}
         </AnimatePresence>
@@ -70,7 +71,7 @@ export function MemoryFeed({ memories, onAddMemory, onDeleteMemory }: MemoryFeed
 
 interface MemoryCardProps {
   memory: Memory;
-  onDelete: () => void;
+  onDelete?: () => void;
 }
 
 function MemoryCard({ memory, onDelete }: MemoryCardProps) {
@@ -87,13 +88,13 @@ function MemoryCard({ memory, onDelete }: MemoryCardProps) {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <p className="text-foreground pr-8">{memory.content}</p>
+      <p className={`text-foreground ${onDelete ? 'pr-8' : ''}`}>{memory.content}</p>
       <p className="mt-2 text-xs text-muted-foreground">
         {formatRelativeTime(memory.createdAt)}
       </p>
 
       <AnimatePresence>
-        {isHovered && (
+        {onDelete && isHovered && (
           <motion.button
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}

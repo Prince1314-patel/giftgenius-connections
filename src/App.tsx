@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -16,19 +17,22 @@ import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
 
 function AppContent() {
-  const { 
-    user, 
-    isLoading: authLoading, 
-    error: authError, 
-    login, 
-    signup, 
-    logout, 
-    isAuthenticated 
+  const {
+    user,
+    isLoading: authLoading,
+    error: authError,
+    fieldErrors: authFieldErrors,
+    login,
+    signup,
+    logout,
+    isAuthenticated,
   } = useAuth();
 
   const {
     contacts,
     isLoading: contactsLoading,
+    fetchContacts,
+    fetchMemories,
     addContact,
     updateContact,
     deleteContact,
@@ -37,6 +41,18 @@ function AppContent() {
     getContact,
   } = useContacts();
 
+  useEffect(() => {
+    if (isAuthenticated) fetchContacts();
+  }, [isAuthenticated, fetchContacts]);
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <p className="text-muted-foreground">Loading...</p>
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <AuthPage
@@ -44,6 +60,7 @@ function AppContent() {
         onSignup={signup}
         isLoading={authLoading}
         error={authError}
+        fieldErrors={authFieldErrors}
       />
     );
   }
@@ -68,10 +85,10 @@ function AppContent() {
           element={
             <ContactDetailPage
               getContact={getContact}
-              onUpdateContact={updateContact}
+              fetchMemories={fetchMemories}
               onDeleteContact={deleteContact}
               onAddMemory={addMemory}
-              onDeleteMemory={deleteMemory}
+              contactsLoading={contactsLoading}
             />
           }
         />

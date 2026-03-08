@@ -1,107 +1,100 @@
 import { useState, useCallback } from 'react';
 import { Contact, Memory } from '@/types/contact';
-
-// Mock data for demonstration
-const mockContacts: Contact[] = [
-  {
-    id: '1',
-    name: 'Sarah Johnson',
-    relationship: 'Friend',
-    birthday: new Date(1995, 2, 15),
-    memories: [
-      { id: 'm1', content: 'Loves oat milk lattes and hiking on weekends', createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) },
-      { id: 'm2', content: 'Mentioned wanting a new cookbook for Italian recipes', createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-    ],
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  },
-  {
-    id: '2',
-    name: 'Michael Chen',
-    relationship: 'Colleague',
-    birthday: new Date(1988, 10, 8),
-    memories: [
-      { id: 'm3', content: 'Big fan of sci-fi books, especially Dune', createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000) },
-    ],
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  },
-  {
-    id: '3',
-    name: 'Emma Williams',
-    relationship: 'Family',
-    birthday: new Date(1960, 5, 22),
-    memories: [
-      { id: 'm4', content: 'Collects vintage tea cups', createdAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) },
-      { id: 'm5', content: 'Loves gardening and wants a new set of tools', createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000) },
-    ],
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  },
-];
+import { get, post, del } from '@/lib/api';
+import { API_PATHS } from '@/lib/constants';
+import { apiContactToContact, apiMemoryToMemory } from '@/lib/apiMappers';
+import type { ApiContact, ApiContactsListData, ApiMemory, ApiMemoriesListData } from '@/lib/apiMappers';
 
 export function useContacts() {
-  const [contacts, setContacts] = useState<Contact[]>(mockContacts);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [memoriesByContactId, setMemoriesByContactId] = useState<Record<string, Memory[]>>({});
   const [isLoading, setIsLoading] = useState(false);
 
-  const addContact = useCallback((contact: Omit<Contact, 'id' | 'memories' | 'createdAt' | 'updatedAt'>) => {
-    const newContact: Contact = {
-      ...contact,
-      id: Date.now().toString(),
-      memories: [],
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    setContacts(prev => [...prev, newContact]);
-    return newContact;
+  const fetchContacts = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const data = await get<ApiContactsListData>(API_PATHS.CONTACTS, true);
+      setContacts((data.contacts ?? []).map(apiContactToContact));
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
-  const updateContact = useCallback((id: string, updates: Partial<Contact>) => {
-    setContacts(prev => prev.map(contact => 
-      contact.id === id 
-        ? { ...contact, ...updates, updatedAt: new Date() }
-        : contact
-    ));
+  const getContact = useCallback(
+    (id: string): Contact | undefined => {
+      const contact = contacts.find((c) => c.id === id);
+      if (!contact) return undefined;
+      const memories = memoriesByContactId[id] ?? [];
+      return { ...contact, memories };
+    },
+    [contacts, memoriesByContactId]
+  );
+
+  const fetchMemories = useCallback(async (contactId: string): Promise<Memory[]> => {
+    const data = await get<ApiMemoriesListData>(API_PATHS.MEMORIES_BY_CONTACT(contactId), true);
+    const memories = (data.memories ?? []).map(apiMemoryToMemory);
+    setMemoriesByContactId((prev) => ({ ...prev, [contactId]: memories }));
+    return memories;
   }, []);
 
-  const deleteContact = useCallback((id: string) => {
-    setContacts(prev => prev.filter(contact => contact.id !== id));
+  const addContact = useCallback(
+    async (
+      contact: Omit<Contact, 'id' | 'memories' | 'createdAt' | 'updatedAt'> & { birthday?: Date | string }
+    ) => {
+      const body: { name: string; relationship_type?: string; birthday?: string } = {
+        name: contact.name,
+      };
+      if (contact.relationship) body.relationship_type = contact.relationship;
+      if (contact.birthday != null && String(contact.birthday) !== '') {
+        body.birthday =
+          contact.birthday instanceof Date
+            ? contact.birthday.toISOString().split('T')[0]
+            : String(contact.birthday).slice(0, 10);
+      }
+      const data = await post<ApiContact>(API_PATHS.CONTACTS, body, true);
+      const newContact = apiContactToContact(data);
+      setContacts((prev) => [...prev, newContact]);
+      return newContact;
+    },
+    []
+  );
+
+  /** No-op: backend has no contact update endpoint. */
+  const updateContact = useCallback((_id: string, _updates: Partial<Contact>) => {}, []);
+
+  const deleteContact = useCallback(async (id: string) => {
+    await del(API_PATHS.CONTACT_BY_ID(id));
+    setContacts((prev) => prev.filter((c) => c.id !== id));
+    setMemoriesByContactId((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   }, []);
 
-  const addMemory = useCallback((contactId: string, content: string) => {
-    const newMemory: Memory = {
-      id: Date.now().toString(),
-      content,
-      createdAt: new Date(),
-    };
-    setContacts(prev => prev.map(contact => 
-      contact.id === contactId 
-        ? { ...contact, memories: [newMemory, ...contact.memories], updatedAt: new Date() }
-        : contact
-    ));
-    return newMemory;
+  const addMemory = useCallback(async (contactId: string, content: string): Promise<Memory> => {
+    const data = await post<ApiMemory>(API_PATHS.MEMORIES_BY_CONTACT(contactId), { content }, true);
+    const memory = apiMemoryToMemory(data);
+    setMemoriesByContactId((prev) => ({
+      ...prev,
+      [contactId]: [memory, ...(prev[contactId] ?? [])],
+    }));
+    return memory;
   }, []);
 
-  const deleteMemory = useCallback((contactId: string, memoryId: string) => {
-    setContacts(prev => prev.map(contact => 
-      contact.id === contactId 
-        ? { ...contact, memories: contact.memories.filter(m => m.id !== memoryId), updatedAt: new Date() }
-        : contact
-    ));
-  }, []);
-
-  const getContact = useCallback((id: string) => {
-    return contacts.find(contact => contact.id === id);
-  }, [contacts]);
+  /** No-op: backend has no memory delete endpoint. */
+  const deleteMemory = useCallback((_contactId: string, _memoryId: string) => {}, []);
 
   return {
     contacts,
     isLoading,
+    fetchContacts,
+    getContact,
+    fetchMemories,
     addContact,
     updateContact,
     deleteContact,
     addMemory,
     deleteMemory,
-    getContact,
   };
 }

@@ -16,63 +16,65 @@ import { Contact, RELATIONSHIP_OPTIONS } from '@/types/contact';
 interface ContactModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (contact: Omit<Contact, 'id' | 'memories' | 'createdAt' | 'updatedAt'>) => void;
-  editContact?: Contact | null;
+  /** Create-only: saves via API. Can reject with { message, details?: { field_errors } }. */
+  onSave: (contact: Omit<Contact, 'id' | 'memories' | 'createdAt' | 'updatedAt'>) => void | Promise<void>;
 }
 
-export function ContactModal({ isOpen, onClose, onSave, editContact }: ContactModalProps) {
-  const [name, setName] = useState(editContact?.name || '');
-  const [relationship, setRelationship] = useState(editContact?.relationship || '');
-  const [birthday, setBirthday] = useState(
-    editContact?.birthday 
-      ? editContact.birthday.toISOString().split('T')[0]
-      : ''
-  );
+function fieldError(fieldErrors: Record<string, string[]> | null | undefined, field: string): string | null {
+  const list = fieldErrors?.[field];
+  return list?.length ? list[0] ?? null : null;
+}
+
+export function ContactModal({ isOpen, onClose, onSave }: ContactModalProps) {
+  const [name, setName] = useState('');
+  const [relationship, setRelationship] = useState('');
+  const [birthday, setBirthday] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]> | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !relationship || !birthday) return;
+    if (!name.trim()) return;
 
+    setFieldErrors(null);
     setIsLoading(true);
-    
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 500));
-    
-    onSave({
-      name,
-      relationship,
-      birthday: new Date(birthday),
-    });
-    
-    setIsLoading(false);
-    onClose();
+    try {
+      await Promise.resolve(
+        onSave({
+          name: name.trim(),
+          relationship: relationship.trim() || '',
+          ...(birthday && { birthday: new Date(birthday) }),
+        } as Omit<Contact, 'id' | 'memories' | 'createdAt' | 'updatedAt'>)
+      );
+      setName('');
+      setRelationship('');
+      setBirthday('');
+      onClose();
+    } catch (err: unknown) {
+      const details = err && typeof err === 'object' && 'details' in err ? (err as { details?: { field_errors?: Record<string, string[]> } }).details : undefined;
+      setFieldErrors(details?.field_errors ?? null);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const resetForm = () => {
-    setName(editContact?.name || '');
-    setRelationship(editContact?.relationship || '');
-    setBirthday(
-      editContact?.birthday 
-        ? editContact.birthday.toISOString().split('T')[0]
-        : ''
-    );
+  const handleClose = () => {
+    setFieldErrors(null);
+    onClose();
   };
 
   return (
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 bg-foreground/20 backdrop-blur-sm"
-            onClick={onClose}
+            onClick={handleClose}
           />
 
-          {/* Modal */}
           <motion.div
             initial={{ opacity: 0, y: '100%' }}
             animate={{ opacity: 1, y: 0 }}
@@ -82,11 +84,9 @@ export function ContactModal({ isOpen, onClose, onSave, editContact }: ContactMo
           >
             <div className="w-full max-w-lg rounded-t-3xl md:rounded-2xl bg-card p-6 shadow-xl">
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-bold text-foreground">
-                  {editContact ? 'Edit Contact' : 'Add New Contact'}
-                </h2>
+                <h2 className="text-xl font-bold text-foreground">Add New Contact</h2>
                 <button
-                  onClick={onClose}
+                  onClick={handleClose}
                   className="rounded-full p-2 hover:bg-muted transition-colors"
                 >
                   <X className="h-5 w-5 text-muted-foreground" />
@@ -103,11 +103,14 @@ export function ContactModal({ isOpen, onClose, onSave, editContact }: ContactMo
                     onChange={(e) => setName(e.target.value)}
                     required
                   />
+                  {fieldError(fieldErrors, 'name') && (
+                    <p className="text-sm text-destructive">{fieldError(fieldErrors, 'name')}</p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="relationship">Relationship</Label>
-                  <Select value={relationship} onValueChange={setRelationship} required>
+                  <Label htmlFor="relationship">Relationship (optional)</Label>
+                  <Select value={relationship} onValueChange={setRelationship}>
                     <SelectTrigger className="h-11 rounded-xl border-2 border-warmGray-200 focus:border-secondary focus:ring-2 focus:ring-secondary/20">
                       <SelectValue placeholder="Select relationship" />
                     </SelectTrigger>
@@ -119,24 +122,25 @@ export function ContactModal({ isOpen, onClose, onSave, editContact }: ContactMo
                       ))}
                     </SelectContent>
                   </Select>
+                  {fieldError(fieldErrors, 'relationship_type') && (
+                    <p className="text-sm text-destructive">{fieldError(fieldErrors, 'relationship_type')}</p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="birthday">Birthday</Label>
+                  <Label htmlFor="birthday">Birthday (optional)</Label>
                   <Input
                     id="birthday"
                     type="date"
                     value={birthday}
                     onChange={(e) => setBirthday(e.target.value)}
-                    required
                   />
+                  {fieldError(fieldErrors, 'birthday') && (
+                    <p className="text-sm text-destructive">{fieldError(fieldErrors, 'birthday')}</p>
+                  )}
                 </div>
 
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={isLoading || !name || !relationship || !birthday}
-                >
+                <Button type="submit" className="w-full" disabled={isLoading || !name.trim()}>
                   {isLoading ? 'Saving...' : 'Save Contact'}
                 </Button>
               </form>
