@@ -16,32 +16,33 @@ export function SettingsPage({ userName, userEmail, onLogout }: SettingsPageProp
   ];
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b border-border">
-        <div className="px-4 md:px-6 py-4">
-          <h1 className="text-2xl font-bold text-foreground">Settings</h1>
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="sticky top-0 z-40 bg-primary backdrop-blur border-b border-gray-200">
+        <div className="px-6 py-[1.9rem]">
+          <h1 className="text-3xl font-bold text-white">Settings</h1>
         </div>
       </header>
 
-      <div className="px-4 md:px-6 py-6 space-y-6">
-        {/* User Info */}
+      {/* Content */}
+      <div className="px-6 py-6 max-w-3xl mx-auto space-y-6">
+
+        {/* User Info Card */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-2xl bg-card p-6 shadow-card"
+          className="flex items-center gap-4 rounded-2xl bg-white p-6 shadow-lg"
         >
-          <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary text-2xl font-semibold text-primary-foreground">
-              {userName.charAt(0).toUpperCase()}
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-foreground">{userName}</h2>
-              <p className="text-muted-foreground">{userEmail}</p>
-            </div>
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary text-white text-2xl font-semibold">
+            {userName.charAt(0).toUpperCase()}
+          </div>
+          <div>
+            <h2 className="text-xl font-semibold text-gray-900">{userName}</h2>
+            <p className="text-gray-500">{userEmail}</p>
           </div>
         </motion.div>
 
-        {/* Settings List */}
+        {/* Settings Options */}
         <div className="space-y-3">
           {settingsItems.map((item, index) => (
             <motion.button
@@ -49,32 +50,31 @@ export function SettingsPage({ userName, userEmail, onLogout }: SettingsPageProp
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.05 }}
-              className="w-full flex items-center gap-4 rounded-2xl bg-card p-4 shadow-card text-left hover:shadow-card-hover transition-shadow"
+              className="w-full flex items-center gap-4 rounded-xl bg-white p-4 shadow-sm hover:shadow-md transition-shadow"
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-                <item.icon className="h-6 w-6 text-muted-foreground" />
+              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-gray-100">
+                <item.icon className="h-6 w-6 text-pink-500" />
               </div>
-              <div>
-                <h3 className="font-medium text-foreground">{item.label}</h3>
-                <p className="text-sm text-muted-foreground">{item.description}</p>
+              <div className="text-left">
+                <h3 className="font-medium text-gray-900">{item.label}</h3>
+                <p className="text-sm text-gray-500">{item.description}</p>
               </div>
             </motion.button>
           ))}
         </div>
 
-        {/* Logout */}
+        {/* Sign Out */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="pt-4"
         >
           <Button
             variant="outline"
-            className="w-full border-destructive text-destructive hover:bg-destructive/10"
+            className="w-full border-red-500 text-red-500 hover:bg-red-50 flex items-center justify-center gap-2"
             onClick={onLogout}
           >
-            <LogOut className="h-5 w-5 mr-2" />
+            <LogOut className="h-5 w-5" />
             Sign Out
           </Button>
         </motion.div>
